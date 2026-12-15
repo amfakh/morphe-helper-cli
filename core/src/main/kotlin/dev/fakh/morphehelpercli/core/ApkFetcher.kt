@@ -1,4 +1,4 @@
-package dev.fakh.dl.core
+package dev.fakh.morphehelpercli.core
 
 import dev.rushi.apkdownloadhelper.download.ApkDownloader
 import dev.rushi.apkdownloadhelper.gson
@@ -13,6 +13,8 @@ import dev.rushi.apkdownloadhelper.sources.AptoideParser
 import dev.rushi.apkdownloadhelper.sources.MorpheLinkParser
 import dev.rushi.apkdownloadhelper.sources.MorpheResolver
 import dev.rushi.apkdownloadhelper.sources.SourceAppNotFoundException
+import dev.rushi.apkdownloadhelper.sources.SplitSearchPass
+import dev.rushi.apkdownloadhelper.sources.SplitSearchPlan
 import dev.rushi.apkdownloadhelper.download.sourceFailureMessage
 import dev.rushi.apkdownloadhelper.ui.model.identityKey
 import dev.rushi.apkdownloadhelper.ui.model.DownloadCandidate
@@ -152,42 +154,56 @@ class ApkFetcher {
         // For a TV, watch or car build, sources that can ask for it go first; the rest keep their order behind.
         val blind = request.formFactorBlindSources()
         val ordered = query.sources.sortedBy { SOURCES_BY_NAME[it] in blind }
-        for (name in ordered) {
-            val source = SOURCES_BY_NAME[name] ?: error("unknown source $name")
-            val parser = parsers[source] ?: continue
-            onLog("Fast Mode: checking ${source.label} for ${request.requestedVersionLabel}...")
-            var mismatch = false
-            val candidate = when (val found = findCandidate(request, source, parser, option)) {
-                is FastModeFindResult.Exact -> found.candidate
-                is FastModeFindResult.VersionMismatch -> {
-                    if (!onMismatch(source.label, found.candidate.versionDisplay)) {
-                        errors += "${source.label}: has ${found.candidate.versionDisplay}, but the build differs from the request"
+        // A split request (xapk, apks, apkm) asks every source for a split archive before a plain APK.
+        val passes = SplitSearchPlan.passes(request)
+        for ((passIndex, pass) in passes.withIndex()) {
+            errors.clear()
+            if (passIndex > 0) onLog("No split archive in the open sources; retrying for a plain APK.")
+            for (name in ordered) {
+                val source = SOURCES_BY_NAME[name] ?: error("unknown source $name")
+                val parser = parsers[source] ?: continue
+                if (SplitSearchPlan.deferSource(source, pass)) {
+                    onLog("Fast Mode: ${source.label} deferred until split sources are checked.")
+                    continue
+                }
+                onLog("Fast Mode: checking ${source.label} for ${request.requestedVersionLabel}...")
+                var mismatch = false
+                val candidate = when (val found = findCandidate(request, source, parser, option, pass)) {
+                    is FastModeFindResult.Exact -> found.candidate
+                    is FastModeFindResult.VersionMismatch -> {
+                        if (!onMismatch(source.label, found.candidate.versionDisplay)) {
+                            errors += "${source.label}: has ${found.candidate.versionDisplay}, but the build differs from the request"
+                            continue
+                        }
+                        mismatch = true
+                        found.candidate
+                    }
+                    FastModeFindResult.Deferred -> {
+                        onLog("Fast Mode: ${source.label} plain APK deferred until split sources are checked.")
                         continue
                     }
-                    mismatch = true
-                    found.candidate
+                    FastModeFindResult.None -> {
+                        errors += "${source.label}: no exact match"
+                        continue
+                    }
+                    is FastModeFindResult.Failed -> {
+                        errors += "${source.label}: ${found.message}"
+                        continue
+                    }
                 }
-                FastModeFindResult.None -> {
-                    errors += "${source.label}: no exact match"
+                if (!candidate.directDownload) {
+                    onLog("Fast Mode: ${source.label} has ${candidate.versionDisplay} behind a captcha.")
+                    errors += "${source.label}: has ${candidate.versionDisplay} behind a captcha (use --browser)"
+                    WebLink(source.label, candidate.captchaUrl ?: candidate.url).let { if (it !in browserLinks) browserLinks += it }
                     continue
                 }
-                is FastModeFindResult.Failed -> {
-                    errors += "${source.label}: ${found.message}"
-                    continue
-                }
+                val file = candidate.files.first()
+                return ResolveResult(
+                    ResolvedApk(source.label, candidate.versionName, candidate.versionCode, candidate.fileKind, file.url, file, candidate, request, mismatch),
+                    errors,
+                    browserLinks,
+                )
             }
-            if (!candidate.directDownload) {
-                onLog("Fast Mode: ${source.label} has ${candidate.versionDisplay} behind a captcha.")
-                errors += "${source.label}: has ${candidate.versionDisplay} behind a captcha (use --browser)"
-                browserLinks += WebLink(source.label, candidate.captchaUrl ?: candidate.url)
-                continue
-            }
-            val file = candidate.files.first()
-            return ResolveResult(
-                ResolvedApk(source.label, candidate.versionName, candidate.versionCode, candidate.fileKind, file.url, file, candidate, request, mismatch),
-                errors,
-                browserLinks,
-            )
         }
         return ResolveResult(null, errors, browserLinks)
     }
@@ -198,6 +214,7 @@ class ApkFetcher {
         source: DownloadSource,
         parser: ApkSourceParser,
         option: CandidateOption,
+        pass: SplitSearchPass,
     ): FastModeFindResult {
         val found = try {
             parser.findCandidates(request, option)
@@ -207,11 +224,13 @@ class ApkFetcher {
             return FastModeFindResult.Failed(sourceFailureMessage(source, e))
         }.distinctBy(DownloadCandidate::identityKey)
         if (option == CandidateOption.LATEST) {
-            val latest = found.firstOrNull {
+            fun List<DownloadCandidate>.latest() = firstOrNull {
                 it.directDownload && it.files.isNotEmpty() &&
                     (request.requestsVariantBuild || !it.hasVariantBuildMarker)
             }
-            return latest?.let { FastModeFindResult.Exact(it) } ?: FastModeFindResult.None
+            val visible = found.filter { SplitSearchPlan.acceptsCandidate(request, it, pass) }
+            visible.latest()?.let { return FastModeFindResult.Exact(it) }
+            return if (pass == SplitSearchPass.SPLIT && found.latest() != null) FastModeFindResult.Deferred else FastModeFindResult.None
         }
         val candidates = buildList {
             addAll(found.filter(request::isRequestedMatch))
@@ -219,19 +238,23 @@ class ApkFetcher {
                 parser.requestedFallbackCandidate(request)?.let(::add)
             }
         }.distinctBy(DownloadCandidate::identityKey).sortedBy { it.sortIndex }
-        // Take the first format in the picker's order (APK before APKM/APKS/XAPK).
-        val exact = candidates.withIndex()
-            .filter { (_, c) ->
-                !c.syntheticFallback && !c.opensOnlyWebSearch &&
-                    ((c.directDownload && c.files.isNotEmpty()) || c.captchaUrl != null) &&
-                    request.matchesRequestedVersionStrict(c)
-            }
+        // Take the first format in the picker's order (APK before APKM/APKS/XAPK). A split pass
+        // drops plain APKs first, so a later source can still supply the archive.
+        val stopping = candidates.withIndex().filter { (_, c) ->
+            !c.syntheticFallback && !c.opensOnlyWebSearch &&
+                ((c.directDownload && c.files.isNotEmpty()) || c.captchaUrl != null) &&
+                request.matchesRequestedVersionStrict(c)
+        }
+        val allowed = stopping.filter { (_, c) -> SplitSearchPlan.acceptsCandidate(request, c, pass) }
+        val exact = allowed
             .minWithOrNull(compareBy({ request.fileKindPriority(it.value.fileKind) }, { it.index }))
             ?.value
         if (exact != null) return FastModeFindResult.Exact(exact)
+        if (pass == SplitSearchPass.SPLIT && stopping.size != allowed.size) return FastModeFindResult.Deferred
         // Same version name, another build: the app asks the user before using it.
         val mismatch = candidates.firstOrNull { c ->
-            c.directDownload && c.files.isNotEmpty() &&
+            SplitSearchPlan.acceptsCandidate(request, c, pass) &&
+                c.directDownload && c.files.isNotEmpty() &&
                 (request.requestsVariantBuild || !c.hasVariantBuildMarker) &&
                 request.requestedVersionName != null && c.versionName != null &&
                 c.versionName.versionNameEquals(request.requestedVersionName) &&
@@ -247,7 +270,7 @@ class ApkFetcher {
             FormFactor.entries.firstOrNull { it.extraValue == wanted.lowercase() } ?: error("unknown form factor $wanted")
         }
         return HelperRequest(
-            callerPackage = "fakh-dl",
+            callerPackage = "morphe-helper-cli",
             packageName = query.packageName,
             appName = query.packageName,
             versionName = query.versionName,

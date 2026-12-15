@@ -1,22 +1,22 @@
-package dev.fakh.dl
+package dev.fakh.morphehelpercli
 
-import dev.fakh.dl.core.ApkFetcher
-import dev.fakh.dl.core.ApkQuery
-import dev.fakh.dl.core.SOURCE_NAMES
-import dev.fakh.dl.core.VerificationException
-import dev.fakh.dl.core.enableDebugLogging
+import dev.fakh.morphehelpercli.core.ApkFetcher
+import dev.fakh.morphehelpercli.core.ApkQuery
+import dev.fakh.morphehelpercli.core.SOURCE_NAMES
+import dev.fakh.morphehelpercli.core.VerificationException
+import dev.fakh.morphehelpercli.core.enableDebugLogging
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import kotlinx.coroutines.runBlocking
 import java.io.File
 import kotlin.system.exitProcess
 
-private const val USAGE = """usage: fakh-dl <package> [-s morphelink|apkmirror|apkpure|apkcube|uptodown|aptoide|any] [-v VERSION] [-c VERSION_CODE]
+private const val USAGE = """usage: morphe-helper-cli <package> [-s morphelink|apkmirror|apkpure|apkcube|uptodown|aptoide|any] [-v VERSION] [-c VERSION_CODE]
                [-a ABI] [-o DIR] [-j CONNECTIONS] [--url-only] [--browser] [--allow-mismatch] [--policy requested|latest|ask] [--json]
                [--form-factor mobile|tv|wearable|automotive] [--file-type apk|apks|apkm|xapk] [--no-split]
                [--codes N,N] [--device-code N] [--compatible NAME,NAME] [--hint-url URL]...
 
-defaults come from ~/.config/fakh-dl/config.json when it exists, e.g.
+defaults come from ~/.config/morphe-helper-cli/config.json when it exists, e.g.
   {"sources": ["apkpure", "uptodown"], "abi": "arm64-v8a", "connections": 8, "output": "~/Downloads", "policy": "requested"}
 flags override the file; "sources" is the order tried by -s any, and a source left out is never used."""
 
@@ -39,7 +39,7 @@ private fun parseArgs(args: Array<String>): Pair<String, Map<String, String>> {
 }
 
 private fun fail(message: String): Nothing {
-    System.err.println("fakh-dl: $message\n$USAGE")
+    System.err.println("morphe-helper-cli: $message\n$USAGE")
     exitProcess(2)
 }
 
@@ -73,7 +73,7 @@ private fun ask(question: String): String {
 
 /** The user's defaults, or an empty object when there is no config file. */
 private fun loadConfig(): JsonObject {
-    val file = File(System.getProperty("user.home"), ".config/fakh-dl/config.json")
+    val file = File(System.getProperty("user.home"), ".config/morphe-helper-cli/config.json")
     if (!file.isFile) return JsonObject()
     return runCatching { JsonParser.parseString(file.readText()).asJsonObject }
         .getOrElse { fail("cannot read ${file.path}: ${it.message}") }
@@ -92,7 +92,7 @@ private fun openInBrowser(url: String) {
 
 fun main(args: Array<String>) {
     val (pkg, flags) = parseArgs(args)
-    if (System.getenv("FAKH_DEBUG") != null) enableDebugLogging()
+    if (System.getenv("MORPHE_HELPER_DEBUG") != null) enableDebugLogging()
     val config = loadConfig()
     val configSources = config["sources"]?.asJsonArray?.map { it.asString.lowercase() }
     configSources?.firstOrNull { it !in SOURCE_NAMES }?.let { fail("unknown source $it in config.json") }
@@ -136,7 +136,7 @@ fun main(args: Array<String>) {
     runBlocking {
         val (apk, errors, browserLinks) = fetcher.resolve(query, { source, found ->
             "allow-mismatch" in flags || (interactive && ask("$source has $found, but the build differs from the request. Use it anyway? [y/N] ").startsWith("y", ignoreCase = true))
-        }) { if (System.getenv("FAKH_DEBUG") != null) System.err.println(it) }
+        }) { if (System.getenv("MORPHE_HELPER_DEBUG") != null) System.err.println(it) }
         if (apk == null) {
             System.err.println(errors.joinToString("\n"))
             browserLinks.forEach { System.err.println("open in a browser: ${it.url}") }

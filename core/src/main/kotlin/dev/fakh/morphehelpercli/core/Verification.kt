@@ -1,4 +1,4 @@
-package dev.fakh.dl.core
+package dev.fakh.morphehelpercli.core
 
 import android.content.Context
 import dev.rushi.apkdownloadhelper.download.compareVersionNames

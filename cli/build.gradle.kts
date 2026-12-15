@@ -8,7 +8,8 @@ kotlin {
 }
 
 application {
-    mainClass.set("dev.fakh.dl.MainKt")
+    applicationName = "morphe-helper-cli"
+    mainClass.set("dev.fakh.morphehelpercli.MainKt")
 }
 
 dependencies {

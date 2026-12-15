@@ -4,7 +4,7 @@ package android.os
 
 object Build {
     val SUPPORTED_ABIS: Array<String> = arrayOf("arm64-v8a", "armeabi-v7a")
-    const val MODEL: String = "fakh-dl"
+    const val MODEL: String = "morphe-helper-cli"
 
     object VERSION {
         var SDK_INT: Int = 34

@@ -1,6 +1,6 @@
 ---
-name: morphe-apk-download
-description: Download the original APK of an Android app (a specific version and build code, or the latest) with the fakh-dl CLI in the helper-for-morphe fork, which reuses the Morphe Helper's source parsers (Morphe Link, APKMirror, APKPure, APKCube, Uptodown, Aptoide) and its Fast Mode, then verifies the file. Use whenever the user wants to fetch, download or find an original/stock APK, XAPK or APKM for patching, check which source has a version or build, or says "download apk X versi Y", "cariin apk asli", "ambil original build", "cek versi ada di apkpure", even if they never name the CLI.
+name: morphe-helper-cli
+description: Download the original APK of an Android app (a specific version and build code, or the latest) with the morphe-helper-cli CLI in the helper-for-morphe fork, which reuses the Morphe Helper's source parsers (Morphe Link, APKMirror, APKPure, APKCube, Uptodown, Aptoide) and its Fast Mode, then verifies the file. Use whenever the user wants to fetch, download or find an original/stock APK, XAPK or APKM for patching, check which source has a version or build, or says "download APK X version Y", "get the original build", "which source has this version", even if they never name the CLI.
 ---
 
 # Download an original APK
@@ -13,10 +13,10 @@ The tool is the `:cli` module of this repository, a fork of `rushiranpise/helper
 # JDK 21 is required, e.g. macOS Homebrew: /opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home
 export JAVA_HOME=<path to a JDK 21>
 sh ./gradlew :cli:installDist -q        # from the repository root
-cli/build/install/cli/bin/cli <package> [flags]
+cli/build/install/morphe-helper-cli/bin/morphe-helper-cli <package> [flags]
 ```
 
-Both the build and the launcher need `JAVA_HOME`. Rebuild only after pulling or editing the repo; `cli/build/install/cli/bin/cli` (`cli.bat` on Windows) is the binary. Only macOS has been tested.
+Both the build and the launcher need `JAVA_HOME`. Rebuild only after pulling or editing the repo; `cli/build/install/morphe-helper-cli/bin/morphe-helper-cli` (`.bat` on Windows) is the binary. Only macOS has been tested.
 
 ## Flags
 
@@ -33,7 +33,7 @@ Both the build and the launcher need `JAVA_HOME`. Rebuild only after pulling or 
 | `--form-factor mobile\|tv\|wearable\|automotive`, `--file-type apk\|apks\|apkm\|xapk`, `--no-split` | Narrow the build. |
 | `--codes`, `--device-code`, `--compatible`, `--hint-url` | Extra acceptable build codes, the ABI's build code, other version names, starting pages. |
 
-Defaults live in `~/.config/fakh-dl/config.json` (`sources` order and enabled set, `abi`, `connections`, `output`, `policy`); flags override it. `FAKH_DEBUG=1` prints the Fast Mode steps and the parsers' logs to stderr.
+Defaults live in `~/.config/morphe-helper-cli/config.json` (`sources` order and enabled set, `abi`, `connections`, `output`, `policy`); flags override it. `MORPHE_HELPER_DEBUG=1` prints the Fast Mode steps and the parsers' logs to stderr.
 
 ## What it does
 

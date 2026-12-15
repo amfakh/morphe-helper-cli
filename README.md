@@ -12,12 +12,14 @@ This project is independent from the APK source websites listed below. Source av
 
 Installing the APK is only half of it. **Morphe only offers helpers you have explicitly trusted**, so a fresh install does nothing until this one-time step is done:
 
-1. Install Morphe Helper and open it once.
-2. Open **Morphe Manager** and choose **Settings** in the bottom navigation.
-3. Scroll to the **Files** section and tap **APK download helper**.
-4. Switch on **Morphe Helper**, then confirm **Trust** in the dialog that appears.
-
-The row reads `Trusted: 0 of 1` before that and `Trusted: 1 of 1` after it. Nothing else needs configuring: drive requests from Morphe, not from this app.
+1. Install [Morphe Helper](https://github.com/rushiranpise/helper-for-morphe) and open it once (this registers it with Android).
+2. Make sure you're running [Morphe Manager](https://github.com/MorpheApp/morphe-manager) 2.3.0 or newer.
+3. Completely close (force stop) and reopen Morphe Manager.
+4. Open **Morphe Manager** and choose **Settings** in the bottom navigation.
+5. Scroll to the **Files** section and tap **APK download helper**.
+6. Switch on **Morphe Helper**, then confirm **Trust** in the dialog that appears.
+   
+   The row reads `Trusted: 0 of 1` before that and `Trusted: 1 of 1` after it. Nothing else needs configuring: drive requests from Morphe, not from this app.
 
 From then on, whenever Morphe needs an original APK it cannot find installed, the download screen offers **Use a helper app** -> **Open helper**. That launches this app, which resolves the requested version, downloads it, checks it against Morphe's package/version/signature expectations and hands the file straight back.
 
@@ -100,6 +102,10 @@ With VirusTotal enabled the file is also scanned, and the verdict is recorded in
   remembered and upgrades never re-enable it.
 - **Multiple formats**: select more than one format and Fast Mode tries them in your
   chosen order instead of stopping at the first format.
+- **Split requests ask for a split first**: for an APKS, APKM or XAPK request, Fast Mode
+  asks every enabled source for a split archive before it takes a plain APK. A plain APK
+  is downloaded only when no source has one, and a source that already reported a miss is
+  not asked again.
 - **Version policy** — requested, latest, or always ask:
   - **Requested version**: finds the exact requested version *and* version code across sources (build mismatches are surfaced for you to accept or skip, never silently downloaded).
   - **Latest version**: fetches the newest version any enabled source offers, and only calls it "latest" when it actually is newer than the requested version.
@@ -275,6 +281,8 @@ The CSV/JSON output reports whether each source matched the requested version, o
 
 Thanks to the people who contributed to this release:
 
+- [ComoEstaisAmigos](https://github.com/ComoEstaisAmigos): search for a split archive before a plain APK (#89).
+- [electriquo](https://github.com/electriquo): corrected the Setup steps (#87).
 - [IPedrax](https://github.com/IPedrax): re-patch offers for tracked apps, with the optional build-change watch (#80).
 - [ammar-aziz-engr](https://github.com/ammar-aziz-engr): requested a retry for failed scans (#82).
 - [Sin-Shadow-Fox](https://github.com/Sin-Shadow-Fox): reported the VirusTotal quota failure on a filtered network (#79).
